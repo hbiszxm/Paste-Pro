@@ -1,0 +1,24 @@
+# Local build products and recoverable deployment backups
+/build/
+/dist/
+.build/
+*.pkg
+*.app/
+
+# Private visual QA includes real clipboard content and desktop screenshots.
+/qa/
+/design-qa.md
+/scripts/compare-captures.swift
+
+# Machine-specific files, credentials and clipboard history must stay local.
+.DS_Store
+._*
+*.xcuserstate
+xcuserdata/
+.env
+.env.*
+*.pem
+*.p12
+*.key
+clips.json
+*.log
