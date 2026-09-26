@@ -1,15 +1,9 @@
-# 应用图标生成说明
+# Paste Pro 图标设计
 
-工具：内置 image_gen；全新生成，无第三方图标素材或用户剪贴板截图作为输入。
+用户要求重新设计图标，参考所附访达 Dock 截图的清爽、立体、友好的比例与风格，并结合现代 macOS/iOS 视觉语言。图标是原创蓝色圆角底板、白色剪贴板与浅橙色折角；透明外圈用于缩小 Dock 中的视觉占比。没有复用或复制访达图形。
 
-用途：龙虾剪贴板应用程序图标，包含 Dock、Finder 与关于窗口。源文件 `AppIcon.png`；`scripts/build-icon.sh` 只进行标准尺寸缩放与 ICNS 封装，保留透明通道。
+生成方式：内置 imagegen，`logo-brand` 用例。源文件 `AppIcon.png` 为 1254 × 1254 RGBA PNG，透明度大于 10% 的主体约为 931 × 917 像素，水平居中，四周留白约 13%。旧版用户图标的本地备份位于忽略的 `build/.previous-icon.*` 中。
 
-## 最终提示词
+最终提示词：Create one original production macOS Dock icon for Paste Pro. Use the supplied Finder screenshot only as a reference for clean friendly proportions, rounded-square geometry, subtle depth, and crisp silhouette; do not copy Finder artwork. A centered clipboard and second sheet on a cyan-to-sky-blue rounded squircle, warm white paper and small coral folded-corner accent, translucent highlights, transparent margin around the tile, no lettering or watermark.
 
-```text
-Use case: logo-brand.
-Asset type: production macOS application icon for the user's own clipboard manager named 龙虾剪贴板 (Lobster Clipboard).
-Primary request: a single original, beautiful, very readable app icon combining a stylized lobster and a clipboard. A confident simple lobster silhouette with two recognizable claws, integrated with a clean clipboard/paper shape, forming one cohesive emblem. Strong silhouette, balanced negative space, polished friendly native-Mac feel; subtle dimensional material highlights, not a mascot scene. Let the natural lobster appearance inform the color treatment.
-Composition: square 1024 x 1024 canvas. Center one rounded-square app tile occupying about 88% of the canvas, consistent inset all sides, softly rounded corners. The emblem fills the tile comfortably and remains legible at small Dock size. Genuine transparent alpha OUTSIDE the rounded square tile; no white canvas, no checkerboard pattern baked in.
-Constraints: exactly one finished icon, no contact sheet, no wordmark, no letters, no text, no watermark, no screenshot, no device mockup, no surrounding objects. Original identity; do not reproduce Paste's P logo or any existing brand.
-```
+`scripts/build-icon.sh` 仅把源 PNG 缩放并封装为 macOS 多尺寸 ICNS，保留透明通道。用途：应用程序、Finder、Dock、关于窗口及菜单栏。菜单栏使用该图标的 18 点版本。

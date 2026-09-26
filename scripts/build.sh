@@ -12,12 +12,23 @@ fi
 
 base_dir="$(cd "$(dirname "$0")/.." && pwd)"
 build_dir="$base_dir/build"
-app_dir="$build_dir/龙虾剪贴板.app"
 plist_path="$base_dir/Resources/Info.plist"
+app_name="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$plist_path")"
+app_executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist_path")"
 app_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist_path")"
 app_identifier="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist_path")"
 deployment_target="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$plist_path")"
-pkg_path="$build_dir/龙虾剪贴板-${app_version}-Apple芯片.pkg"
+
+# Bundle metadata supplies names, but must not introduce a different directory.
+for path_component in "$app_name" "$app_executable" "$app_version"; do
+  if [[ -z "$path_component" || "$path_component" == */* || "$path_component" == . || "$path_component" == .. ]]; then
+    echo "Info.plist 包含无效的名称或版本：$path_component" >&2
+    exit 1
+  fi
+done
+app_bundle_name="${app_name}.app"
+app_dir="$build_dir/$app_bundle_name"
+pkg_path="$build_dir/${app_name}-${app_version}-Apple芯片.pkg"
 
 mkdir -p "$build_dir"
 staging_dir="$(mktemp -d "$build_dir/.package.XXXXXX")"
@@ -30,11 +41,11 @@ cleanup() {
 trap cleanup EXIT
 
 payload_dir="$staging_dir/payload"
-staged_app="$payload_dir/Applications/龙虾剪贴板.app"
+staged_app="$payload_dir/Applications/$app_bundle_name"
 mkdir -p "$staged_app/Contents/MacOS" "$staged_app/Contents/Resources"
 zsh "$base_dir/scripts/build-icon.sh" "$staged_app/Contents/Resources/AppIcon.icns"
 xcrun swiftc -parse-as-library -O -target "arm64-apple-macos${deployment_target}" \
-  -o "$staged_app/Contents/MacOS/LobsterClipboard" "$base_dir"/Sources/*.swift \
+  -o "$staged_app/Contents/MacOS/$app_executable" "$base_dir"/Sources/*.swift \
   -framework AppKit -framework SwiftUI -framework UniformTypeIdentifiers -framework Carbon
 cp "$plist_path" "$staged_app/Contents/Info.plist"
 codesign --force --deep --sign - "$staged_app"
@@ -43,7 +54,7 @@ codesign --verify --deep --strict "$staged_app"
 # Package only the prepared Applications payload, never the source workspace.
 pkgbuild --analyze --root "$payload_dir" "$staging_dir/components.plist"
 component_path="$(/usr/libexec/PlistBuddy -c 'Print :0:RootRelativeBundlePath' "$staging_dir/components.plist")"
-if [[ "$component_path" != "Applications/龙虾剪贴板.app" ]]; then
+if [[ "$component_path" != "Applications/$app_bundle_name" ]]; then
   echo "安装包组件路径不正确：$component_path" >&2
   exit 1
 fi
@@ -60,7 +71,7 @@ pkgbuild --root "$payload_dir" --identifier "$app_identifier" \
 if [[ -e "$app_dir" || -e "$pkg_path" ]]; then
   previous_dir="$(mktemp -d "$build_dir/.previous.XXXXXX")"
   if [[ -e "$app_dir" ]]; then
-    mv "$app_dir" "$previous_dir/龙虾剪贴板.app"
+    mv "$app_dir" "$previous_dir/$app_bundle_name"
   fi
   if [[ -e "$pkg_path" ]]; then
     mv "$pkg_path" "$previous_dir/$(basename "$pkg_path")"
