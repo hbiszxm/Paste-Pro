@@ -8,9 +8,9 @@
 
 ## 下载与安装
 
-在仓库的 [Releases](https://github.com/hbiszxm/lobster-clipboard/releases) 页面下载已发布的 `.pkg` 安装包。当前 0.3.7 本地安装包的目标位置是 `/Applications/Paste Pro.app`。
+在仓库的 [Releases](https://github.com/hbiszxm/paste-pro/releases) 页面下载已发布的 `.pkg` 安装包。当前 0.3.7 本地安装包的目标位置是 `/Applications/Paste Pro.app`。
 
-最新安装包见 [Paste Pro 0.3.7](https://github.com/hbiszxm/lobster-clipboard/releases/tag/v0.3.7)。
+最新安装包见 [Paste Pro 0.3.7](https://github.com/hbiszxm/paste-pro/releases/tag/v0.3.7)。
 
 安装包为本机临时签名，**未经过 Apple 开发者签名或公证**，macOS 可能要求手动确认开发者。不要关闭系统的整体安全保护。
 
