@@ -67,9 +67,27 @@ zsh ./scripts/test-horizontal-wheel.sh
 
 已检查外部点击收起、菜单复制并收起以及其他应用手动粘贴。真实键盘跨应用唤出仍需在目标机器确认。设置页中的开机启动、自动回填、音效等历史选项尚未作为完整可用功能验收。
 
+## iCloud 收藏与设置
+
+Paste Pro 使用 iCloud Documents 文件同步，不使用 CloudKit 数据库。普通剪贴板历史仍只保存在本机；收藏、固定项目和分类保存到 `Documents/PastePro/favorites.json`，设置保存到 `Documents/PastePro/settings.json`。iCloud 未登录、网络不可用或应用缺少权限时，软件继续使用本机数据，不会删除本机历史。
+
+开发者后台需要为 `cn.zxm.lobsterclipboard` 启用 **iCloud Documents**，并关联容器 `iCloud.cn.zxm.lobsterclipboard`。使用包含该权限的 macOS 描述文件构建：
+
+```zsh
+PASTE_PRO_PROVISIONING_PROFILE="/path/PastePro.provisionprofile" \
+PASTE_PRO_SIGN_IDENTITY="Apple Development: Your Name (TEAMID)" \
+./scripts/build.sh
+```
+
+向 GitHub 发布的正式安装包应改用 `Developer ID Application` 签名，并可以另外设置 `PASTE_PRO_INSTALLER_IDENTITY="Developer ID Installer: ..."`。构建脚本会从描述文件提取实际 entitlements，校验 Bundle ID、`CloudDocuments` 和 iCloud 容器，并将描述文件嵌入应用。未提供描述文件时只生成本机临时签名包，iCloud 不会启用。
+
+```zsh
+zsh ./scripts/test-icloud-documents.sh
+```
+
 ## 隐私
 
-历史文本、图片、文件路径和收藏/分类保存在本机 `~/Library/Application Support/LobsterClipboard/clips.json`；偏好设置保存在 macOS UserDefaults。此版本不提供云同步，也不上传剪贴板内容。请留意复制密码等敏感内容会进入历史。
+历史文本、图片和文件路径保存在本机 `~/Library/Application Support/LobsterClipboard/clips.json`；未收藏、未固定的普通历史不进入 iCloud。启用 iCloud 后，只同步收藏、固定项目、分类与设置。请留意复制密码等敏感内容会进入本机历史，收藏后则会进入个人 iCloud。
 
 仓库不包含个人剪贴板历史、桌面截图、本地 QA 材料、日志或旧安装包备份。
 

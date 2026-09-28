@@ -15,6 +15,7 @@ struct ClipboardStoreTests {
         try protectedHistory(in: directory)
         try recoverableBulkClear(in: directory)
         try persistenceFailures(in: directory)
+        try favoriteDocumentSync(in: directory)
         print("PASS ClipboardStore: \(checks) checks; isolated temporary storage, no real clipboard access")
     }
 
@@ -228,6 +229,39 @@ struct ClipboardStoreTests {
         try FileManager.default.createDirectory(at: failedURL, withIntermediateDirectories: true)
         expect(failed.createCategory(name: "cannot write") == nil && failed.lastError != nil, "write failure is visible")
         expect(failed.categories.isEmpty, "write failure rolls back optimistic changes")
+    }
+
+    @MainActor
+    private static func favoriteDocumentSync(in directory: URL) throws {
+        let url = directory.appendingPathComponent("cloud-merge/clips.json")
+        let store = ClipboardStore(storageURL: url, monitorClipboard: false)
+        let work = store.createCategory(name: "工作", color: .purple)!
+        let favorite = ClipItem(kind: .text, text: "本机收藏", isFavorite: true)
+        let pinned = ClipItem(kind: .text, text: "本机固定", categoryIDs: [work.id])
+        let ordinary = ClipItem(kind: .text, text: "只在本机的普通历史")
+        store.add(favorite); store.add(pinned); store.add(ordinary)
+
+        let exported = store.favoriteSyncDocument(updatedAt: Date(timeIntervalSince1970: 100))
+        expect(Set(exported.items.map(\.id)) == [favorite.id, pinned.id], "cloud file exports only favorites and pinned items")
+        expect(!exported.items.contains(where: { $0.id == ordinary.id }), "ordinary clipboard history never enters cloud file")
+        expect(exported.categories == [work], "cloud file exports category configuration")
+
+        let remoteCategory = ClipCategory(name: "远程", color: .blue)
+        let remoteItem = ClipItem(kind: .text, text: "其他 Mac 的收藏", isFavorite: true, categoryIDs: [remoteCategory.id])
+        let remote = FavoriteSyncDocument(
+            updatedAt: Date(timeIntervalSince1970: 200),
+            items: [remoteItem],
+            categories: [remoteCategory]
+        )
+        expect(store.applyFavoriteSyncDocument(remote), "remote favorites merge into local store")
+        expect(store.categories == [remoteCategory], "remote categories become current configuration")
+        expect(store.items.contains(where: { $0.id == remoteItem.id && $0.isFavorite }), "remote protected item is imported")
+        expect(store.items.contains(where: { $0.id == ordinary.id }), "remote merge preserves ordinary local history")
+        expect(store.items.first(where: { $0.id == favorite.id })?.isFavorite == false, "remote deletion unstars but does not erase local history")
+        expect(store.items.first(where: { $0.id == pinned.id })?.categoryIDs.isEmpty == true, "remote unpin keeps local clipboard entry")
+
+        let reloaded = ClipboardStore(storageURL: url, monitorClipboard: false)
+        expect(reloaded.items == store.items && reloaded.categories == store.categories, "merged cloud state persists locally")
     }
 
     private struct LegacyRecord: Encodable { var items: [LegacyItem]; var categories: [String] }

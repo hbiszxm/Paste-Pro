@@ -18,6 +18,24 @@ app_executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist
 app_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist_path")"
 app_identifier="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist_path")"
 deployment_target="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$plist_path")"
+provisioning_profile="${PASTE_PRO_PROVISIONING_PROFILE:-}"
+sign_identity="${PASTE_PRO_SIGN_IDENTITY:-}"
+installer_identity="${PASTE_PRO_INSTALLER_IDENTITY:-}"
+
+if [[ -n "$provisioning_profile" || -n "$sign_identity" ]]; then
+  if [[ -z "$provisioning_profile" || -z "$sign_identity" ]]; then
+    echo "iCloud 签名需要同时设置 PASTE_PRO_PROVISIONING_PROFILE 和 PASTE_PRO_SIGN_IDENTITY。" >&2
+    exit 1
+  fi
+  if [[ ! -f "$provisioning_profile" ]]; then
+    echo "找不到描述文件：$provisioning_profile" >&2
+    exit 1
+  fi
+fi
+if [[ -n "$installer_identity" && -z "$sign_identity" ]]; then
+  echo "安装包签名需要先设置应用签名参数。" >&2
+  exit 1
+fi
 
 # Bundle metadata supplies names, but must not introduce a different directory.
 for path_component in "$app_name" "$app_executable" "$app_version"; do
@@ -48,7 +66,32 @@ xcrun swiftc -parse-as-library -O -target "arm64-apple-macos${deployment_target}
   -o "$staged_app/Contents/MacOS/$app_executable" "$base_dir"/Sources/*.swift \
   -framework AppKit -framework SwiftUI -framework UniformTypeIdentifiers -framework Carbon
 cp "$plist_path" "$staged_app/Contents/Info.plist"
-codesign --force --deep --sign - "$staged_app"
+if [[ -n "$provisioning_profile" ]]; then
+  profile_plist="$staging_dir/profile.plist"
+  entitlements_plist="$staging_dir/entitlements.plist"
+  security cms -D -i "$provisioning_profile" > "$profile_plist"
+  profile_app_id="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.application-identifier' "$profile_plist" 2>/dev/null || true)"
+  if [[ "$profile_app_id" != *".$app_identifier" ]]; then
+    echo "描述文件不属于 $app_identifier：${profile_app_id:-未找到 App ID}" >&2
+    exit 1
+  fi
+  profile_services="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.developer.icloud-services' "$profile_plist" 2>/dev/null || true)"
+  profile_containers="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.developer.ubiquity-container-identifiers' "$profile_plist" 2>/dev/null || true)"
+  if [[ "$profile_services" != *"CloudDocuments"* || "$profile_containers" != *"iCloud.cn.zxm.lobsterclipboard"* ]]; then
+    echo "描述文件缺少 Paste Pro 的 iCloud Documents 权限，请在开发者后台重新生成。" >&2
+    exit 1
+  fi
+  plutil -extract Entitlements xml1 -o "$entitlements_plist" "$profile_plist"
+  cp "$provisioning_profile" "$staged_app/Contents/embedded.provisionprofile"
+  if [[ "$sign_identity" == Developer\ ID\ Application:* ]]; then
+    codesign --force --options runtime --timestamp --entitlements "$entitlements_plist" --sign "$sign_identity" "$staged_app"
+  else
+    codesign --force --entitlements "$entitlements_plist" --sign "$sign_identity" "$staged_app"
+  fi
+else
+  echo "未提供 Apple 描述文件：本次为本机临时签名，iCloud 同步不会启用。"
+  codesign --force --deep --sign - "$staged_app"
+fi
 codesign --verify --deep --strict "$staged_app"
 
 # Package only the prepared Applications payload, never the source workspace.
@@ -65,6 +108,10 @@ fi
 pkgbuild --root "$payload_dir" --identifier "$app_identifier" \
   --component-plist "$staging_dir/components.plist" --version "$app_version" \
   --ownership preserve --install-location / "$staging_dir/application.pkg"
+if [[ -n "$installer_identity" ]]; then
+  productsign --sign "$installer_identity" "$staging_dir/application.pkg" "$staging_dir/application-signed.pkg"
+  mv "$staging_dir/application-signed.pkg" "$staging_dir/application.pkg"
+fi
 
 # Keep the old bundle intact even if it is still running. Deployment/relaunch is
 # a separate step; a build must not terminate an app or erase its executable.

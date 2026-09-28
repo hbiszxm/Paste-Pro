@@ -14,10 +14,13 @@ final class AppPreferences: ObservableObject {
     @Published private(set) var shortcutKeyCode: UInt16 = 9
     @Published private(set) var shortcutModifiers: UInt = NSEvent.ModifierFlags([.command, .shift]).rawValue
     @Published var shortcutError: String?
+    @Published private(set) var iCloudSyncStatus = ICloudSyncStatus.preparing
     var registerShortcut: ((UInt16, NSEvent.ModifierFlags) -> Int32)?
     var beginRecording: (() -> Void)?
     var endRecording: (() -> Void)?
+    var cloudSaveHandler: ((SettingsSyncDocument) -> Void)?
     private let key = "LobsterClipboard.Preferences"
+    private var applyingCloudSettings = false
     init() {
         guard let data = UserDefaults.standard.data(forKey: key), let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return }
         launchOnLogin = saved.launchOnLogin; showInMenuBar = saved.showInMenuBar; soundEnabled = saved.soundEnabled; pasteToActiveApp = saved.pasteToActiveApp; plainTextOnly = saved.plainTextOnly; shortcutKeyCode = saved.shortcutKeyCode; shortcutModifiers = NSEvent.ModifierFlags(rawValue: saved.shortcutModifiers).intersection([.command, .shift, .option, .control]).rawValue
@@ -36,7 +39,53 @@ final class AppPreferences: ObservableObject {
     func reportShortcutStatus(_ status: Int32) {
         shortcutError = status == 0 ? nil : status == -9878 ? "这个快捷键已被其他软件占用，请更换组合键，或退出占用它的软件。" : "快捷键注册失败（\(status)），请重新设置组合键。"
     }
-    private func save() { let saved = Saved(launchOnLogin: launchOnLogin, showInMenuBar: showInMenuBar, soundEnabled: soundEnabled, pasteToActiveApp: pasteToActiveApp, plainTextOnly: plainTextOnly, shortcutKeyCode: shortcutKeyCode, shortcutModifiers: shortcutModifiers); if let data = try? JSONEncoder().encode(saved) { UserDefaults.standard.set(data, forKey: key) } }
+    func settingsSyncDocument(updatedAt: Date = Date()) -> SettingsSyncDocument {
+        SettingsSyncDocument(
+            updatedAt: updatedAt,
+            launchOnLogin: launchOnLogin,
+            showInMenuBar: showInMenuBar,
+            soundEnabled: soundEnabled,
+            pasteToActiveApp: pasteToActiveApp,
+            plainTextOnly: plainTextOnly,
+            shortcutKeyCode: shortcutKeyCode,
+            shortcutModifiers: shortcutModifiers
+        )
+    }
+    func applySettingsSyncDocument(_ document: SettingsSyncDocument) {
+        guard document.schemaVersion == SettingsSyncDocument.currentSchemaVersion else {
+            iCloudSyncStatus = .failed("设置文件版本过新")
+            return
+        }
+        applyingCloudSettings = true
+        launchOnLogin = document.launchOnLogin
+        showInMenuBar = document.showInMenuBar
+        soundEnabled = document.soundEnabled
+        pasteToActiveApp = document.pasteToActiveApp
+        plainTextOnly = document.plainTextOnly
+        let modifiers = NSEvent.ModifierFlags(rawValue: document.shortcutModifiers).intersection([.command, .shift, .option, .control])
+        if document.shortcutKeyCode != shortcutKeyCode || modifiers.rawValue != shortcutModifiers {
+            let status = registerShortcut?(document.shortcutKeyCode, modifiers) ?? -1
+            if status == 0 {
+                shortcutKeyCode = document.shortcutKeyCode
+                shortcutModifiers = modifiers.rawValue
+                shortcutError = nil
+            } else {
+                reportShortcutStatus(status)
+            }
+        }
+        applyingCloudSettings = false
+        saveLocal()
+    }
+    func setICloudSyncStatus(_ status: ICloudSyncStatus) { iCloudSyncStatus = status }
+    private func save() {
+        guard !applyingCloudSettings else { return }
+        saveLocal()
+        cloudSaveHandler?(settingsSyncDocument())
+    }
+    private func saveLocal() {
+        let saved = Saved(launchOnLogin: launchOnLogin, showInMenuBar: showInMenuBar, soundEnabled: soundEnabled, pasteToActiveApp: pasteToActiveApp, plainTextOnly: plainTextOnly, shortcutKeyCode: shortcutKeyCode, shortcutModifiers: shortcutModifiers)
+        if let data = try? JSONEncoder().encode(saved) { UserDefaults.standard.set(data, forKey: key) }
+    }
     private struct Saved: Codable { var launchOnLogin, showInMenuBar, soundEnabled, pasteToActiveApp, plainTextOnly: Bool; var shortcutKeyCode: UInt16; var shortcutModifiers: UInt }
 }
 
@@ -87,7 +136,12 @@ struct GeneralSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("常规").font(.system(size: 13, weight: .semibold))
+                HStack {
+                    Text("常规").font(.system(size: 13, weight: .semibold))
+                    Spacer()
+                    Label(preferences.iCloudSyncStatus.title, systemImage: preferences.iCloudSyncStatus.symbol)
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                }
                 SettingsGroup {
                     SettingsToggle("登录时打开", isOn: $preferences.launchOnLogin)
                     Divider()
@@ -230,6 +284,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let store = ClipboardStore()
     let preferences = AppPreferences()
     let clipActions = ClipboardActions()
+    private let iCloudSync = ICloudDocumentsSync()
     private var actionErrorObserver: AnyCancellable?
     private var menuBarVisibilityObserver: AnyCancellable?
     private var window: ClipboardPanel!
@@ -279,6 +334,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let menu = NSMenu(); menu.addItem(withTitle: "显示 / 隐藏剪贴板", action: #selector(togglePanel), keyEquivalent: "o"); menu.addItem(withTitle: "关于 Paste Pro…", action: #selector(showAbout), keyEquivalent: ""); menu.addItem(withTitle: "设置…", action: #selector(showSettings), keyEquivalent: ","); menu.addItem(NSMenuItem.separator()); menu.addItem(withTitle: "退出 Paste Pro", action: #selector(quit), keyEquivalent: "q"); menu.items.forEach { $0.target = self }; statusItem.menu = menu
         menuBarVisibilityObserver = bindMenuBarVisibility(statusItem, to: preferences.$showInMenuBar)
         installShortcutMonitors()
+        configureICloudSync()
         showPanel()
     }
     private func positionPanel(on screen: NSScreen? = nil) {
@@ -403,8 +459,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         preferences.reportShortcutStatus(globalShortcut.register(keyCode: preferences.shortcutKeyCode, modifiers: NSEvent.ModifierFlags(rawValue: preferences.shortcutModifiers)))
         statusItem.button?.toolTip = "Paste Pro · \(preferences.shortcutText)"
     }
+    private func configureICloudSync() {
+        let sync = iCloudSync
+        store.cloudSaveHandler = { document in
+            Task { await sync.saveFavorites(document) }
+        }
+        preferences.cloudSaveHandler = { document in
+            Task { await sync.saveSettings(document) }
+        }
+        let initialFavorites = store.favoriteSyncDocument()
+        let initialSettings = preferences.settingsSyncDocument()
+        Task { [weak self, sync, initialFavorites, initialSettings] in
+            await sync.start(
+                initialFavorites: initialFavorites,
+                initialSettings: initialSettings,
+                onFavorites: { [weak self] document in
+                    Task { @MainActor in _ = self?.store.applyFavoriteSyncDocument(document) }
+                },
+                onSettings: { [weak self] document in
+                    Task { @MainActor in
+                        self?.preferences.applySettingsSyncDocument(document)
+                        if let self { self.statusItem.button?.toolTip = "Paste Pro · \(self.preferences.shortcutText)" }
+                    }
+                },
+                onStatus: { [weak self] status in
+                    Task { @MainActor in self?.preferences.setICloudSyncStatus(status) }
+                }
+            )
+        }
+    }
     func applicationWillTerminate(_ notification: Notification) {
         dismissPanel(); globalShortcut.suspend()
+        Task { await iCloudSync.stop() }
         NotificationCenter.default.removeObserver(self)
         NSWorkspace.shared.notificationCenter.removeObserver(self)
     }

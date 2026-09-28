@@ -10,6 +10,7 @@ cleanup() {
 }
 trap cleanup EXIT
 xcrun swiftc -parse-as-library -target arm64-apple-macos14.0 \
+  "$base_dir/Sources/ICloudDocumentsSync.swift" \
   "$base_dir/Sources/ClipboardStore.swift" "$base_dir/Tests/ClipboardStoreTests.swift" \
   -framework AppKit -framework SwiftUI -o "$test_dir/ClipboardStoreTests"
 "$test_dir/ClipboardStoreTests"

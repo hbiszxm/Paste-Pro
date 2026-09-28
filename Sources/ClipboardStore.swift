@@ -1,13 +1,13 @@
 import AppKit
 import SwiftUI
 
-enum ClipKind: String, Codable {
+enum ClipKind: String, Codable, Sendable {
     case text, image, file
     var symbol: String { switch self { case .text: return "text.alignleft"; case .image: return "photo"; case .file: return "doc" } }
     var title: String { switch self { case .text: return "文本"; case .image: return "图片"; case .file: return "文件" } }
 }
 
-enum CategoryColor: String, Codable, CaseIterable, Identifiable {
+enum CategoryColor: String, Codable, CaseIterable, Identifiable, Sendable {
     case red, orange, yellow, green, blue, purple, pink, gray
     var id: String { rawValue }
     var title: String {
@@ -27,13 +27,13 @@ enum CategoryColor: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-struct ClipCategory: Identifiable, Codable, Equatable {
+struct ClipCategory: Identifiable, Codable, Equatable, Sendable {
     var id = UUID()
     var name: String
     var color: CategoryColor = .gray
 }
 
-struct ClipItem: Identifiable, Codable, Equatable {
+struct ClipItem: Identifiable, Codable, Equatable, Sendable {
     var id = UUID()
     var kind: ClipKind
     var text: String
@@ -88,6 +88,7 @@ final class ClipboardStore: ObservableObject {
     private var timer: Timer?
     private let storageURL: URL
     private var storageReadable = true
+    var cloudSaveHandler: ((FavoriteSyncDocument) -> Void)?
 
     init(storageURL: URL? = nil, monitorClipboard: Bool = true) {
         self.storageURL = storageURL ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -215,6 +216,53 @@ final class ClipboardStore: ObservableObject {
         }
     }
 
+    func favoriteSyncDocument(updatedAt: Date = Date()) -> FavoriteSyncDocument {
+        FavoriteSyncDocument(updatedAt: updatedAt, items: Self.protectedItems(items), categories: categories)
+    }
+
+    @discardableResult
+    func applyFavoriteSyncDocument(_ document: FavoriteSyncDocument) -> Bool {
+        guard document.schemaVersion == FavoriteSyncDocument.currentSchemaVersion else {
+            return fail("iCloud 收藏文件版本过新，请更新 Paste Pro。")
+        }
+
+        let categoryIDs = Set(document.categories.map(\.id))
+        var remoteByID: [UUID: ClipItem] = [:]
+        for var item in document.items {
+            item.categoryIDs.formIntersection(categoryIDs)
+            guard item.isFavorite || !item.categoryIDs.isEmpty else { continue }
+            remoteByID[item.id] = item
+        }
+
+        var merged: [ClipItem] = []
+        for local in items {
+            if let remote = remoteByID.removeValue(forKey: local.id) {
+                merged.append(remote)
+            } else if local.isFavorite || !local.categoryIDs.isEmpty {
+                // The cloud file is the source of truth for protected state. Keep
+                // the local clipboard entry, but remove protection deleted on
+                // another Mac instead of deleting the local history item.
+                var ordinary = local
+                ordinary.isFavorite = false
+                ordinary.categoryIDs = []
+                merged.append(ordinary)
+            } else {
+                merged.append(local)
+            }
+        }
+
+        let existingIDs = Set(merged.map(\.id))
+        let newRemoteItems = document.items.compactMap { item -> ClipItem? in
+            guard !existingIDs.contains(item.id), let remote = remoteByID[item.id] else { return nil }
+            return remote
+        }
+        return commit(
+            items: Self.limitedHistory(newRemoteItems + merged),
+            categories: document.categories,
+            publishToCloud: false
+        )
+    }
+
     private func validatedName(_ input: String, excluding id: UUID? = nil) -> String? {
         let name = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { lastError = "请输入分类名称。"; return nil }
@@ -232,6 +280,9 @@ final class ClipboardStore: ObservableObject {
             ordinary += 1; return ordinary <= 300
         }
     }
+    private static func protectedItems(_ records: [ClipItem]) -> [ClipItem] {
+        records.filter { $0.isFavorite || !$0.categoryIDs.isEmpty }
+    }
     private func update(_ item: ClipItem, _ action: (inout ClipItem) -> Void) -> Bool {
         guard let index = items.firstIndex(where: { $0.id == item.id }) else { return fail("该剪贴板项目已不存在。") }
         var next = items; action(&next[index])
@@ -240,13 +291,17 @@ final class ClipboardStore: ObservableObject {
     private func fail(_ message: String) -> Bool { lastError = message; return false }
 
     @discardableResult
-    private func commit(items nextItems: [ClipItem], categories nextCategories: [ClipCategory]) -> Bool {
+    private func commit(items nextItems: [ClipItem], categories nextCategories: [ClipCategory], publishToCloud: Bool = true) -> Bool {
         guard storageReadable else { return fail("历史记录读取失败，已暂停保存以保护原文件。") }
         do {
+            let cloudContentChanged = nextCategories != categories || Self.protectedItems(nextItems) != Self.protectedItems(items)
             try FileManager.default.createDirectory(at: storageURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             let record = SavedData(schemaVersion: 2, items: nextItems, categories: nextCategories)
             try JSONEncoder().encode(record).write(to: storageURL, options: .atomic)
             items = nextItems; categories = nextCategories; lastError = nil
+            if publishToCloud, cloudContentChanged {
+                cloudSaveHandler?(favoriteSyncDocument())
+            }
             return true
         } catch { return fail("保存失败：\(error.localizedDescription)") }
     }
