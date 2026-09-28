@@ -1,8 +1,6 @@
 import AppKit
 import SwiftUI
 
-enum ClipCommand { case copy, paste, pastePlain, preview, share }
-
 private struct NameEditor: Identifiable {
     enum Purpose { case createCategory(UUID?), renameCategory(UUID), renameItem(UUID) }
     let id = UUID()
@@ -54,7 +52,7 @@ struct LibraryView: View {
                             LazyHStack(alignment: .top, spacing: StripLayout.cardGap) {
                                 ForEach(Array(visible.enumerated()), id: \.element.id) { index, item in
                                     TimelineCard(item: item, index: index + 1, selected: selectedID == item.id,
-                                                 select: { selectedID = item.id }, activate: { execute(item, .copy) })
+                                                 select: { selectedID = item.id }, activate: { execute(item, ClipInteractionPolicy.cardDoubleClickCommand) })
                                         .id(item.id)
                                         .contextMenu { cardMenu(item) }
                                 }
