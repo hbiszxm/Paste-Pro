@@ -337,16 +337,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     private func installOutsideClickMonitors() {
         guard globalMouseMonitor == nil, localMouseMonitor == nil else { return }
-        let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] _ in
+        let mouseMask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: mouseMask) { [weak self] _ in
             // AppKit invokes event monitors on the main thread. Do not defer this until after the next click.
             MainActor.assumeIsolated {
                 guard let self, self.window.isVisible, self.window.attachedSheet == nil else { return }
                 self.dismissPanel()
             }
         }
-        localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
-            guard let self, self.window.isVisible, self.menuTrackingDepth == 0,
+        localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: mouseMask.union(.scrollWheel)) { [weak self] event in
+            guard let self else { return event }
+            if event.type == .scrollWheel,
+               self.window.isVisible, self.window.attachedSheet == nil,
+               HorizontalWheelSupport.redirectVerticalWheel(event, in: self.window) {
+                return nil
+            }
+            guard self.window.isVisible, self.menuTrackingDepth == 0,
                   self.window.attachedSheet == nil, let clicked = event.window,
                   clicked !== self.window, clicked.parent !== self.window,
                   self.window.childWindows?.contains(clicked) != true,
