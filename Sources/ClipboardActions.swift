@@ -32,8 +32,9 @@ final class ClipboardActions: NSObject, ObservableObject, NSWindowDelegate {
             errorMessage = "图片和文件不能转换为纯文本。内容已复制，可在目标应用中手动粘贴。"
             return
         }
-        guard AXIsProcessTrusted() else {
-            errorMessage = "内容已复制。自动粘贴需要辅助功能权限：请前往“系统设置 → 隐私与安全性 → 辅助功能”，允许“Paste Pro”。目前可关闭面板后按 ⌘V 手动粘贴。"
+        guard AccessibilityPermission.isTrusted else {
+            AccessibilityPermission.request()
+            errorMessage = "内容已复制。Paste Pro 已向 macOS 请求辅助功能权限。请在“系统设置 → 隐私与安全性 → 辅助功能”打开 Paste Pro；如果仍未出现，点击列表下方的＋，选择“/Applications/Paste Pro.app”。"
             return
         }
         guard let application = targetApplication, !application.isTerminated,
@@ -63,7 +64,7 @@ final class ClipboardActions: NSObject, ObservableObject, NSWindowDelegate {
                 self.errorMessage = "系统剪贴板刚刚发生变化，已取消本次自动粘贴。请重新选择需要的内容。"
                 return
             }
-            guard AXIsProcessTrusted(),
+            guard AccessibilityPermission.isTrusted,
                   let source = CGEventSource(stateID: .privateState),
                   let down = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: true),
                   let up = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: false) else {

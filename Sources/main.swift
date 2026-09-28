@@ -388,8 +388,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func showActionError(_ message: String) {
         dismissPanel()
         let alert = NSAlert(); alert.messageText = "未能完成操作"; alert.informativeText = message
-        alert.addButton(withTitle: "好")
-        NSApp.activate(ignoringOtherApps: true); alert.runModal(); clipActions.errorMessage = nil
+        if message.contains("辅助功能") {
+            alert.addButton(withTitle: "打开辅助功能设置")
+            alert.addButton(withTitle: "好")
+        } else {
+            alert.addButton(withTitle: "好")
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        let response = alert.runModal()
+        if message.contains("辅助功能"), response == .alertFirstButtonReturn {
+            AccessibilityPermission.openSettings()
+        }
+        clipActions.errorMessage = nil
     }
     private func installOutsideClickMonitors() {
         guard globalMouseMonitor == nil, localMouseMonitor == nil else { return }

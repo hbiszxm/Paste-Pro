@@ -2,15 +2,15 @@
 
 <img src="Resources/AppIcon.png" width="128" alt="Paste Pro 应用图标">
 
-当前版本：**0.3.10**（构建 16）。个人使用的原生 macOS 剪贴板管理工具，支持 Apple 芯片、macOS 14 或更新系统。名称为 `Paste Pro`，使用重新设计的蓝色剪贴板图标；运行时不占用 Dock，卡片的来源应用图标四周留白。
+当前版本：**0.3.11**（构建 17）。个人使用的原生 macOS 剪贴板管理工具，支持 Apple 芯片、macOS 14 或更新系统。名称为 `Paste Pro`，使用重新设计的蓝色剪贴板图标；运行时不占用 Dock，卡片的来源应用图标四周留白。
 
 本地 macOS 剪贴板历史工具，使用屏幕底部横向卡片面板。面板覆盖 Dock、铺满屏幕宽度；总高 332 点，卡片 240 × 240 点，卡片间距 24 点。默认 ⇧⌘V 显示/隐藏，点击面板外、切换应用或按 Esc 收起。右侧更多菜单打开关于、设置和退出。
 
 ## 下载与安装
 
-在仓库的 [Releases](https://github.com/hbiszxm/Paste-Pro/releases) 页面下载已发布的 `.pkg` 安装包。当前 0.3.10 本地安装包的目标位置是 `/Applications/Paste Pro.app`。
+在仓库的 [Releases](https://github.com/hbiszxm/Paste-Pro/releases) 页面下载已发布的 `.pkg` 安装包。当前 0.3.11 本地安装包的目标位置是 `/Applications/Paste Pro.app`。
 
-最新安装包见 [Paste Pro 0.3.10](https://github.com/hbiszxm/Paste-Pro/releases/tag/v0.3.10)。
+最新安装包见 [Paste Pro 0.3.11](https://github.com/hbiszxm/Paste-Pro/releases/tag/v0.3.11)。
 
 安装包为本机临时签名，**未经过 Apple 开发者签名或公证**，macOS 可能要求手动确认开发者。不要关闭系统的整体安全保护。
 
@@ -24,7 +24,7 @@
 ./scripts/build.sh
 ```
 
-构建不自动启动；加 `--open` 可构建后打开。产物为 `build/Paste Pro.app` 和 `build/Paste Pro-0.3.10-Apple芯片.pkg`。应用名、可执行文件名和版本从 `Resources/Info.plist` 读取，包含空格的路径会正确引用。构建脚本会从 `Resources/AppIcon.png` 生成多尺寸 `.icns` 图标并放入应用包，不会删除旧名称的构建产物；同名产物会先保留到 `build/.previous.*`。
+构建不自动启动；加 `--open` 可构建后打开。产物为 `build/Paste Pro.app` 和 `build/Paste Pro-0.3.11-Apple芯片.pkg`。应用名、可执行文件名和版本从 `Resources/Info.plist` 读取，包含空格的路径会正确引用。构建脚本会从 `Resources/AppIcon.png` 生成多尺寸 `.icns` 图标并放入应用包，不会删除旧名称的构建产物；同名产物会先保留到 `build/.previous.*`。
 
 卡片显示真实剪贴板内容和来源应用图标。来源图标以 36 × 36 点等比居中显示在 56 × 52 点区域，四周保留空隙；不改变卡片尺寸或图片预览。图片底部显示实际像素尺寸；单击选择，双击会复制内容、收起面板，并直接粘贴到唤出 Paste Pro 前的当前应用。右键“复制”仍只复制到系统剪贴板，右键还提供重命名、固定、收藏和删除。
 
@@ -51,6 +51,8 @@
 设置 → 键盘快捷键 → 点击快捷键框 → 按包含 ⌘、⌥ 或 ⌃ 的组合键。按 Esc、关闭设置窗口或切换应用可结束录制并恢复原快捷键。
 
 全局唤出改为系统热键注册，不依赖辅助功能或输入监控权限。保存新键前检查系统注册结果；若被 Paste 等软件占用，会显示冲突提示且不会覆盖原设置。底部面板不会拦截外部鼠标点击。
+
+双击直接粘贴需要 macOS 辅助功能权限。首次使用时 Paste Pro 会主动请求权限；在系统提示中打开设置后，启用 Paste Pro。如果列表仍未出现，点击辅助功能列表下方的 `＋`，手动选择 `/Applications/Paste Pro.app`。
 
 ## 验证与当前边界
 
