@@ -284,6 +284,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let store = ClipboardStore()
     let preferences = AppPreferences()
     let clipActions = ClipboardActions()
+    let panelPresentation = PanelPresentationState()
     private let iCloudSync = ICloudDocumentsSync()
     private var actionErrorObserver: AnyCancellable?
     private var menuBarVisibilityObserver: AnyCancellable?
@@ -312,7 +313,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1)
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         window.dismissRequest = { [weak self] in self?.dismissPanel() }
-        window.contentView = NSHostingView(rootView: LibraryView(store: store, actions: clipActions, openSettings: { [weak self] in self?.showSettings() }, openAbout: { [weak self] in self?.showAbout() }, dismiss: { [weak self] in self?.dismissPanel() }, execute: { [weak self] item, command in self?.perform(item, command: command) }).preferredColorScheme(.light))
+        window.contentView = NSHostingView(rootView: LibraryView(store: store, actions: clipActions, presentation: panelPresentation, openSettings: { [weak self] in self?.showSettings() }, openAbout: { [weak self] in self?.showAbout() }, dismiss: { [weak self] in self?.dismissPanel() }, execute: { [weak self] item, command in self?.perform(item, command: command) }).preferredColorScheme(.light))
         actionErrorObserver = clipActions.$errorMessage.compactMap { $0 }.sink { [weak self] message in
             DispatchQueue.main.async { self?.showActionError(message) }
         }
@@ -356,11 +357,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if window.isVisible { dismissPanel() } else { showPanel() }
     }
     private func showPanel() {
-        if !window.isVisible {
+        let isNewPresentation = !window.isVisible
+        if isNewPresentation {
             clipActions.captureTarget()
             if let frontmost = NSWorkspace.shared.frontmostApplication, frontmost.processIdentifier != ProcessInfo.processInfo.processIdentifier { previousApplication = frontmost }
         }
-        positionPanel(); window.makeKeyAndOrderFront(nil); installOutsideClickMonitors()
+        positionPanel()
+        if isNewPresentation { panelPresentation.beginPresentation() }
+        window.makeKeyAndOrderFront(nil); installOutsideClickMonitors()
     }
     private func dismissPanel() {
         window.orderOut(nil)

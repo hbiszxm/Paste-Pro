@@ -12,6 +12,7 @@ private struct NameEditor: Identifiable {
 struct LibraryView: View {
     @ObservedObject var store: ClipboardStore
     @ObservedObject var actions: ClipboardActions
+    @ObservedObject var presentation: PanelPresentationState
     let openSettings: () -> Void
     let openAbout: () -> Void
     let dismiss: () -> Void
@@ -61,6 +62,7 @@ struct LibraryView: View {
                             .padding(.top, StripLayout.cardTop)
                             .padding(.bottom, StripLayout.bottomInset)
                         }
+                        .id(presentation.generation)
                         .onChange(of: selectedCategoryID) { _, _ in
                             if let first = visible.first { proxy.scrollTo(first.id, anchor: .leading) }
                         }
@@ -71,7 +73,8 @@ struct LibraryView: View {
         .frame(maxWidth: .infinity).frame(height: StripLayout.height)
         .focusable().focusEffectDisabled().focused($listFocused)
         .overlay(alignment: .top) { Color.black.opacity(0.18).frame(height: 0.5) }
-        .onAppear { selectedID = visible.first?.id; errorMessage = store.lastError; listFocused = true }
+        .onAppear { resetForPresentation(); errorMessage = store.lastError }
+        .onChange(of: presentation.generation) { _, _ in resetForPresentation() }
         .onChange(of: selectedCategoryID) { _, _ in listFocused = !isSearching }
         .onChange(of: editor?.id) { _, id in if id == nil { listFocused = !isSearching } }
         .onChange(of: visible.map(\.id)) { _, ids in
@@ -110,6 +113,15 @@ struct LibraryView: View {
             } message: {
                 Text(clearingHistory ? "此操作会删除未收藏且未固定到分类的记录。收藏和分类中的内容会保留。" : deletingCategory.map { "删除“\($0.name)”只会解除此分类中的固定，原内容仍保留在剪贴板。" } ?? errorMessage ?? "")
             }
+    }
+
+    private func resetForPresentation() {
+        search = ""
+        isSearching = false
+        searchFocused = false
+        selectedCategoryID = nil
+        selectedID = store.filteredItems().first?.id
+        listFocused = true
     }
 
     private var toolbar: some View {

@@ -12,6 +12,7 @@ trap cleanup EXIT
 
 xcrun swiftc -parse-as-library -target arm64-apple-macos14.0 \
   "$base_dir/Sources/StripAppearance.swift" \
+  "$base_dir/Sources/PanelPresentationState.swift" \
   "$base_dir/Sources/HorizontalWheelSupport.swift" \
   "$base_dir/Tests/HorizontalWheelSupportTests.swift" \
   -framework AppKit -framework SwiftUI -o "$test_dir/HorizontalWheelSupportTests"

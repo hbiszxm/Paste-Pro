@@ -20,7 +20,43 @@ struct HorizontalWheelSupportTests {
         expect(HorizontalWheelSupport.clampedOffset(current: 5, delta: -32, minimum: 0, maximum: 500) == 0,
                "offset clamps at left edge")
         appKitScrollViewMoves()
+        appKitScrollViewResetsForNewPresentation()
         print("PASS HorizontalWheelSupport: \(checks) checks")
+    }
+
+    @MainActor
+    private static func appKitScrollViewResetsForNewPresentation() {
+        let presentation = PanelPresentationState()
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 800, height: StripLayout.height),
+                            styleMask: [.borderless], backing: .buffered, defer: false)
+        let host = NSHostingView(rootView: ResettableStrip(presentation: presentation))
+        panel.contentView = host
+        host.frame = panel.contentLayoutRect
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+
+        guard let initial = horizontalScrollView(in: host) else {
+            expect(false, "resettable horizontal scroll view is discoverable")
+            return
+        }
+        initial.contentView.scroll(to: NSPoint(x: 420, y: initial.contentView.bounds.origin.y))
+        initial.reflectScrolledClipView(initial.contentView)
+        expect(initial.contentView.bounds.origin.x > 0, "test strip starts away from the latest card")
+
+        presentation.beginPresentation()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+        host.layoutSubtreeIfNeeded()
+        guard let reset = horizontalScrollView(in: host) else {
+            expect(false, "horizontal scroll view remains discoverable after reset")
+            return
+        }
+        expect(reset.contentView.bounds.origin.x == 0,
+               "new panel presentation returns the real horizontal scroll offset to the latest card")
+    }
+
+    private static func horizontalScrollView(in host: NSView) -> NSScrollView? {
+        descendants(of: host).compactMap { $0 as? NSScrollView }
+            .first { ($0.documentView?.bounds.width ?? 0) > $0.contentView.bounds.width }
     }
 
     @MainActor
@@ -70,5 +106,18 @@ struct HorizontalWheelSupportTests {
                                file: StaticString = #file, line: UInt = #line) {
         checks += 1
         guard condition() else { fatalError("FAIL \(description)", file: file, line: line) }
+    }
+}
+
+private struct ResettableStrip: View {
+    @ObservedObject var presentation: PanelPresentationState
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 20) {
+                ForEach(0..<10, id: \.self) { _ in Color.blue.frame(width: 240, height: 240) }
+            }
+        }
+        .id(presentation.generation)
     }
 }
