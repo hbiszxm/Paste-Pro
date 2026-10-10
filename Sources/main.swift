@@ -382,7 +382,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case .copy: useItem(item)
         case .paste, .pastePlain:
             let plainText = command == .pastePlain || (item.kind == .text && preferences.plainTextOnly)
-            clipActions.paste(item, plainText: plainText, copy: { self.store.copy(item, plainText: plainText) }, dismiss: { self.dismissPanel() })
+            clipActions.paste(item, plainText: plainText, copy: { self.store.copy(item, plainText: plainText, promote: true) }, dismiss: { self.dismissPanel() })
         case .preview:
             dismissPanel(); clipActions.preview(item)
         case .share:

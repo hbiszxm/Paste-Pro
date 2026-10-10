@@ -12,11 +12,40 @@ struct ClipboardStoreTests {
         try migration(in: directory)
         try categoryLifecycle(in: directory)
         try atomicCategoryCreation(in: directory)
+        try copiedItemPromotion(in: directory)
         try protectedHistory(in: directory)
         try recoverableBulkClear(in: directory)
         try persistenceFailures(in: directory)
         try favoriteDocumentSync(in: directory)
         print("PASS ClipboardStore: \(checks) checks; isolated temporary storage, no real clipboard access")
+    }
+
+    @MainActor
+    private static func copiedItemPromotion(in directory: URL) throws {
+        let url = directory.appendingPathComponent("promotion/clips.json")
+        let store = ClipboardStore(storageURL: url, monitorClipboard: false)
+        let category = store.createCategory(name: "保留分类", color: .purple)!
+        let oldest = ClipItem(kind: .text, text: "最旧内容", createdAt: Date(timeIntervalSince1970: 100),
+                              isFavorite: true, title: "已命名", categoryIDs: [category.id],
+                              sourceBundleID: "com.example.original")
+        let middle = ClipItem(kind: .text, text: "中间内容", createdAt: Date(timeIntervalSince1970: 200))
+        let newest = ClipItem(kind: .text, text: "最新内容", createdAt: Date(timeIntervalSince1970: 300))
+        store.add(oldest); store.add(middle); store.add(newest)
+        let copiedAt = Date(timeIntervalSince1970: 999)
+
+        expect(store.promoteCopiedItem(oldest, at: copiedAt), "copied older item is promoted")
+        expect(store.items.map(\.id) == [oldest.id, newest.id, middle.id],
+               "promotion moves one existing item to the front without duplicating it")
+        expect(store.items[0].createdAt == copiedAt, "promotion refreshes the copied time")
+        expect(store.items[0].isFavorite && store.items[0].title == "已命名" &&
+               store.items[0].categoryIDs == [category.id] &&
+               store.items[0].sourceBundleID == "com.example.original",
+               "promotion preserves favorite, name, category, and original source")
+        let reloaded = ClipboardStore(storageURL: url, monitorClipboard: false)
+        expect(reloaded.items == store.items, "promoted order and refreshed time persist")
+        expect(!store.promoteCopiedItem(ClipItem(kind: .text, text: "不存在"), at: copiedAt),
+               "stale missing item cannot reorder another record")
+        expect(store.items == reloaded.items, "failed stale promotion leaves history unchanged")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ description: String, file: StaticString = #file, line: UInt = #line) {

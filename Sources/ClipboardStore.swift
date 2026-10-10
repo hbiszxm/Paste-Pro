@@ -125,7 +125,7 @@ final class ClipboardStore: ObservableObject {
     }
 
     @discardableResult
-    func copy(_ item: ClipItem, plainText: Bool = false) -> Bool {
+    func copy(_ item: ClipItem, plainText: Bool = false, promote: Bool = false) -> Bool {
         guard !plainText || item.kind != .image else { return fail("图片不能以纯文本复制。") }
         guard let board else { lastError = "剪贴板监听未启用。"; return false }
         board.clearContents()
@@ -133,8 +133,27 @@ final class ClipboardStore: ObservableObject {
         if item.kind == .image, let data = item.imageData { copied = board.setData(data, forType: .png) }
         else { copied = board.setString(item.text, forType: .string) }
         lastChangeCount = board.changeCount
-        if !copied { lastError = "复制失败，请重试。" }
+        if copied, promote {
+            // Paste Pro owns this pasteboard change, so the monitor intentionally
+            // skips it. Refresh the existing record here instead of inserting a
+            // duplicate when an older card is copied or pasted again.
+            _ = promoteCopiedItem(item)
+        } else {
+            lastError = "复制失败，请重试。"
+        }
         return copied
+    }
+
+    @discardableResult
+    func promoteCopiedItem(_ item: ClipItem, at copiedAt: Date = Date()) -> Bool {
+        guard let index = items.firstIndex(where: { $0.id == item.id }) else {
+            return fail("该剪贴板项目已不存在，无法移到最前。")
+        }
+        var next = items
+        var promoted = next.remove(at: index)
+        promoted.createdAt = copiedAt
+        next.insert(promoted, at: 0)
+        return commit(items: next, categories: categories)
     }
 
     @discardableResult
