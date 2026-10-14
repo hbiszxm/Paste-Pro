@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-enum ClipKind: String, Codable, Sendable {
+enum ClipKind: String, Codable, Hashable, Sendable {
     case text, image, file
     var symbol: String { switch self { case .text: return "text.alignleft"; case .image: return "photo"; case .file: return "doc" } }
     var title: String { switch self { case .text: return "文本"; case .image: return "图片"; case .file: return "文件" } }
@@ -118,9 +118,19 @@ final class ClipboardStore: ObservableObject {
     }
 
     func add(_ item: ClipItem) {
-        if let first = items.first, first.kind == item.kind, first.text == item.text, first.imageData == item.imageData { return }
-        var next = items.filter { $0.id != item.id }
-        next.insert(item, at: 0)
+        let key = Self.contentKey(for: item)
+        let duplicates = items.filter { Self.contentKey(for: $0) == key }
+        var refreshed = item
+        if let existing = duplicates.first { refreshed.id = existing.id }
+        for duplicate in duplicates {
+            refreshed.createdAt = max(refreshed.createdAt, duplicate.createdAt)
+            refreshed.isFavorite = refreshed.isFavorite || duplicate.isFavorite
+            refreshed.categoryIDs.formUnion(duplicate.categoryIDs)
+            if refreshed.title == nil { refreshed.title = duplicate.title }
+            if refreshed.sourceBundleID == nil { refreshed.sourceBundleID = duplicate.sourceBundleID }
+        }
+        var next = items.filter { $0.id != item.id && Self.contentKey(for: $0) != key }
+        next.insert(refreshed, at: 0)
         commit(items: Self.limitedHistory(next), categories: categories)
     }
 
@@ -292,6 +302,39 @@ final class ClipboardStore: ObservableObject {
     }
 
     private static func nameKey(_ name: String) -> String { name.precomposedStringWithCanonicalMapping.lowercased() }
+    private struct ContentKey: Hashable {
+        var kind: ClipKind
+        var text: String
+        var imageData: Data?
+    }
+    private static func contentKey(for item: ClipItem) -> ContentKey {
+        // Image bytes are the content identity; the generated size label may
+        // differ after pasteboard format conversion without making a new image.
+        if item.kind == .image, let data = item.imageData {
+            return ContentKey(kind: .image, text: "", imageData: data)
+        }
+        return ContentKey(kind: item.kind, text: item.text, imageData: nil)
+    }
+    private static func deduplicatedHistory(_ records: [ClipItem]) -> [ClipItem] {
+        var result: [ClipItem] = []
+        var indexes: [ContentKey: Int] = [:]
+        for record in records {
+            let key = contentKey(for: record)
+            if let index = indexes[key] {
+                var kept = result[index]
+                kept.createdAt = max(kept.createdAt, record.createdAt)
+                kept.isFavorite = kept.isFavorite || record.isFavorite
+                kept.categoryIDs.formUnion(record.categoryIDs)
+                if kept.title == nil { kept.title = record.title }
+                if kept.sourceBundleID == nil { kept.sourceBundleID = record.sourceBundleID }
+                result[index] = kept
+            } else {
+                indexes[key] = result.count
+                result.append(record)
+            }
+        }
+        return result
+    }
     private static func limitedHistory(_ records: [ClipItem]) -> [ClipItem] {
         var ordinary = 0
         return records.filter {
@@ -313,11 +356,12 @@ final class ClipboardStore: ObservableObject {
     private func commit(items nextItems: [ClipItem], categories nextCategories: [ClipCategory], publishToCloud: Bool = true) -> Bool {
         guard storageReadable else { return fail("历史记录读取失败，已暂停保存以保护原文件。") }
         do {
-            let cloudContentChanged = nextCategories != categories || Self.protectedItems(nextItems) != Self.protectedItems(items)
+            let normalizedItems = Self.deduplicatedHistory(nextItems)
+            let cloudContentChanged = nextCategories != categories || Self.protectedItems(normalizedItems) != Self.protectedItems(items)
             try FileManager.default.createDirectory(at: storageURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let record = SavedData(schemaVersion: 2, items: nextItems, categories: nextCategories)
+            let record = SavedData(schemaVersion: 2, items: normalizedItems, categories: nextCategories)
             try JSONEncoder().encode(record).write(to: storageURL, options: .atomic)
-            items = nextItems; categories = nextCategories; lastError = nil
+            items = normalizedItems; categories = nextCategories; lastError = nil
             if publishToCloud, cloudContentChanged {
                 cloudSaveHandler?(favoriteSyncDocument())
             }
@@ -334,6 +378,10 @@ final class ClipboardStore: ObservableObject {
                 guard version == 2 else { throw StoreError.unsupportedVersion }
                 let saved = try JSONDecoder().decode(SavedData.self, from: data)
                 items = saved.items; categories = saved.categories
+                let normalized = Self.limitedHistory(Self.deduplicatedHistory(saved.items))
+                if normalized != saved.items, !commit(items: normalized, categories: saved.categories) {
+                    storageReadable = false
+                }
             } else {
                 let legacy = try JSONDecoder().decode(LegacyData.self, from: data)
                 var migratedCategories: [ClipCategory] = []

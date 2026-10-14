@@ -13,11 +13,59 @@ struct ClipboardStoreTests {
         try categoryLifecycle(in: directory)
         try atomicCategoryCreation(in: directory)
         try copiedItemPromotion(in: directory)
+        try duplicateContentDeduplication(in: directory)
         try protectedHistory(in: directory)
         try recoverableBulkClear(in: directory)
         try persistenceFailures(in: directory)
         try favoriteDocumentSync(in: directory)
         print("PASS ClipboardStore: \(checks) checks; isolated temporary storage, no real clipboard access")
+    }
+
+    @MainActor
+    private static func duplicateContentDeduplication(in directory: URL) throws {
+        let url = directory.appendingPathComponent("deduplication/clips.json")
+        let store = ClipboardStore(storageURL: url, monitorClipboard: false)
+        let category = store.createCategory(name: "重复合并", color: .green)!
+        let original = ClipItem(kind: .text, text: "相同文本", createdAt: Date(timeIntervalSince1970: 100),
+                                isFavorite: true, title: "保留名称", categoryIDs: [category.id],
+                                sourceBundleID: "com.example.old")
+        let separator = ClipItem(kind: .text, text: "中间内容", createdAt: Date(timeIntervalSince1970: 200))
+        store.add(original); store.add(separator)
+        let repeated = ClipItem(kind: .text, text: "相同文本", createdAt: Date(timeIntervalSince1970: 300),
+                                sourceBundleID: "com.example.new")
+        store.add(repeated)
+        expect(store.items.count == 2, "non-adjacent repeated text has one card")
+        expect(store.items.map(\.text) == ["相同文本", "中间内容"], "repeated text moves its existing card to the front")
+        expect(store.items[0].id == original.id && store.items[0].createdAt == repeated.createdAt,
+               "repeated text keeps stable identity and refreshes copy time")
+        expect(store.items[0].isFavorite && store.items[0].title == "保留名称" &&
+               store.items[0].categoryIDs == [category.id] && store.items[0].sourceBundleID == "com.example.new",
+               "deduplication keeps metadata while recording the latest source")
+
+        let firstImage = ClipItem(kind: .image, text: "图片 · 1 KB", imageData: Data([1, 2, 3]))
+        let repeatedImage = ClipItem(kind: .image, text: "图片 · 2 KB", imageData: Data([1, 2, 3]))
+        let distinctImage = ClipItem(kind: .image, text: "图片 · 1 KB", imageData: Data([3, 2, 1]))
+        store.add(firstImage); store.add(repeatedImage); store.add(distinctImage)
+        expect(store.items.filter { $0.kind == .image }.count == 2,
+               "identical image bytes deduplicate despite generated label while different bytes remain")
+
+        let rawURL = directory.appendingPathComponent("deduplication-on-load/clips.json")
+        try FileManager.default.createDirectory(at: rawURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let olderDuplicate = ClipItem(kind: .text, text: "历史重复", createdAt: Date(timeIntervalSince1970: 400),
+                                      isFavorite: true, categoryIDs: [category.id])
+        let newerDuplicate = ClipItem(kind: .text, text: "历史重复", createdAt: Date(timeIntervalSince1970: 500),
+                                      title: "新记录")
+        try JSONEncoder().encode(TestSavedData(schemaVersion: 2,
+                                              items: [newerDuplicate, separator, olderDuplicate],
+                                              categories: [category])).write(to: rawURL, options: .atomic)
+        let loaded = ClipboardStore(storageURL: rawURL, monitorClipboard: false)
+        expect(loaded.items.count == 2 && loaded.items[0].id == newerDuplicate.id,
+               "existing saved duplicates collapse automatically on upgrade")
+        expect(loaded.items[0].isFavorite && loaded.items[0].categoryIDs == [category.id] &&
+               loaded.items[0].title == "新记录",
+               "upgrade deduplication merges protected metadata")
+        let loadedAgain = ClipboardStore(storageURL: rawURL, monitorClipboard: false)
+        expect(loadedAgain.items == loaded.items, "cleaned history is persisted without duplicate cards")
     }
 
     @MainActor
@@ -294,6 +342,11 @@ struct ClipboardStoreTests {
     }
 
     private struct LegacyRecord: Encodable { var items: [LegacyItem]; var categories: [String] }
+    private struct TestSavedData: Codable {
+        var schemaVersion: Int
+        var items: [ClipItem]
+        var categories: [ClipCategory]
+    }
     private struct LegacyItem: Encodable {
         var id: UUID
         var kind = ClipKind.text
