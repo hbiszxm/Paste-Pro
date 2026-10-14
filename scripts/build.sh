@@ -21,19 +21,42 @@ deployment_target="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' 
 provisioning_profile="${PASTE_PRO_PROVISIONING_PROFILE:-}"
 sign_identity="${PASTE_PRO_SIGN_IDENTITY:-}"
 installer_identity="${PASTE_PRO_INSTALLER_IDENTITY:-}"
+allow_adhoc="${PASTE_PRO_ALLOW_ADHOC:-0}"
 
-if [[ -n "$provisioning_profile" || -n "$sign_identity" ]]; then
-  if [[ -z "$provisioning_profile" || -z "$sign_identity" ]]; then
-    echo "iCloud 签名需要同时设置 PASTE_PRO_PROVISIONING_PROFILE 和 PASTE_PRO_SIGN_IDENTITY。" >&2
+# Privacy permissions on macOS are tied to the app's designated code
+# requirement. An ad-hoc signature includes the changing code hash, which made
+# Accessibility permission expire after every Paste Pro update. Prefer a
+# Developer ID identity, then the stable Apple Development identity available
+# on the owner's Mac. Ad-hoc signing now requires an explicit opt-in.
+if [[ -z "$sign_identity" ]]; then
+  identities="$(security find-identity -v -p codesigning 2>/dev/null || true)"
+  identity_line="$(printf '%s\n' "$identities" | grep -E '"Developer ID Application: .+ \(329WS45Z2R\)"' | head -n 1 || true)"
+  if [[ -z "$identity_line" ]]; then
+    identity_line="$(printf '%s\n' "$identities" | grep -F '"Apple Development: 晓明 邹 (5FC6PGFZGX)"' | tail -n 1 || true)"
+  fi
+  if [[ -n "$identity_line" ]]; then
+    sign_identity="$(printf '%s\n' "$identity_line" | awk '{print $2}')"
+  elif [[ "$allow_adhoc" == "1" ]]; then
+    sign_identity="-"
+  else
+    echo "找不到 Paste Pro 的稳定 Apple 签名身份。为避免更新后辅助功能授权失效，已停止构建。" >&2
+    echo "请安装 Apple Development/Developer ID Application 证书，或仅在明确接受权限失效时设置 PASTE_PRO_ALLOW_ADHOC=1。" >&2
     exit 1
   fi
+fi
+
+if [[ -n "$provisioning_profile" ]]; then
   if [[ ! -f "$provisioning_profile" ]]; then
     echo "找不到描述文件：$provisioning_profile" >&2
     exit 1
   fi
+  if [[ "$sign_identity" == "-" ]]; then
+    echo "iCloud 描述文件不能与临时签名一起使用。" >&2
+    exit 1
+  fi
 fi
-if [[ -n "$installer_identity" && -z "$sign_identity" ]]; then
-  echo "安装包签名需要先设置应用签名参数。" >&2
+if [[ -n "$installer_identity" && "$sign_identity" == "-" ]]; then
+  echo "安装包签名不能搭配临时应用签名。" >&2
   exit 1
 fi
 
@@ -83,16 +106,23 @@ if [[ -n "$provisioning_profile" ]]; then
   fi
   plutil -extract Entitlements xml1 -o "$entitlements_plist" "$profile_plist"
   cp "$provisioning_profile" "$staged_app/Contents/embedded.provisionprofile"
-  if [[ "$sign_identity" == Developer\ ID\ Application:* ]]; then
-    codesign --force --options runtime --timestamp --entitlements "$entitlements_plist" --sign "$sign_identity" "$staged_app"
-  else
-    codesign --force --entitlements "$entitlements_plist" --sign "$sign_identity" "$staged_app"
-  fi
+  codesign --force --deep --options runtime --timestamp --entitlements "$entitlements_plist" --sign "$sign_identity" "$staged_app"
+elif [[ "$sign_identity" != "-" ]]; then
+  echo "使用固定 Apple 签名身份构建，后续更新将保持相同的隐私授权身份。"
+  codesign --force --deep --options runtime --timestamp --sign "$sign_identity" "$staged_app"
 else
-  echo "未提供 Apple 描述文件：本次为本机临时签名，iCloud 同步不会启用。"
+  echo "警告：已明确允许本机临时签名；更新后辅助功能授权会失效，iCloud 同步不会启用。"
   codesign --force --deep --sign - "$staged_app"
 fi
 codesign --verify --deep --strict "$staged_app"
+if [[ "$sign_identity" != "-" ]]; then
+  signature_details="$(codesign -dvv "$staged_app" 2>&1)"
+  designated_requirement="$(codesign -d -r- "$staged_app" 2>&1)"
+  if [[ "$signature_details" == *"Signature=adhoc"* || "$signature_details" == *"TeamIdentifier=not set"* || "$designated_requirement" == *"cdhash"* ]]; then
+    echo "签名身份不稳定：拒绝生成会在更新后丢失辅助功能授权的安装包。" >&2
+    exit 1
+  fi
+fi
 
 # Package only the prepared Applications payload, never the source workspace.
 pkgbuild --analyze --root "$payload_dir" "$staging_dir/components.plist"

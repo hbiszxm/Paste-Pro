@@ -2,17 +2,17 @@
 
 <img src="Resources/AppIcon.png" width="128" alt="Paste Pro 应用图标">
 
-当前版本：**0.3.14**（构建 20）。个人使用的原生 macOS 剪贴板管理工具，支持 Apple 芯片、macOS 14 或更新系统。名称为 `Paste Pro`，使用重新设计的蓝色剪贴板图标；运行时不占用 Dock，卡片的来源应用图标四周留白。
+当前版本：**0.3.15**（构建 21）。个人使用的原生 macOS 剪贴板管理工具，支持 Apple 芯片、macOS 14 或更新系统。名称为 `Paste Pro`，使用重新设计的蓝色剪贴板图标；运行时不占用 Dock，卡片的来源应用图标四周留白。
 
 本地 macOS 剪贴板历史工具，使用屏幕底部横向卡片面板。面板覆盖 Dock、铺满屏幕宽度；总高 332 点，卡片 240 × 240 点，卡片间距 24 点。默认 ⇧⌘V 显示/隐藏，点击面板外、切换应用或按 Esc 收起。右侧更多菜单打开关于、设置和退出。
 
 ## 下载与安装
 
-在仓库的 [Releases](https://github.com/hbiszxm/Paste-Pro/releases) 页面下载已发布的 `.pkg` 安装包。当前 0.3.14 本地安装包的目标位置是 `/Applications/Paste Pro.app`。
+在仓库的 [Releases](https://github.com/hbiszxm/Paste-Pro/releases) 页面下载已发布的 `.pkg` 安装包。当前 0.3.15 本地安装包的目标位置是 `/Applications/Paste Pro.app`。
 
-最新安装包见 [Paste Pro 0.3.14](https://github.com/hbiszxm/Paste-Pro/releases/tag/v0.3.14)。
+最新安装包见 [Paste Pro 0.3.15](https://github.com/hbiszxm/Paste-Pro/releases/tag/v0.3.15)。
 
-安装包为本机临时签名，**未经过 Apple 开发者签名或公证**，macOS 可能要求手动确认开发者。不要关闭系统的整体安全保护。
+应用使用固定的 Apple Development 身份签名，避免每次更新都改变辅助功能授权身份。安装包尚未使用 Developer ID Installer 签名或经过 Apple 公证，macOS 仍可能要求手动确认开发者；不要关闭系统的整体安全保护。
 
 更名保留原 Bundle ID `cn.zxm.lobsterclipboard`、UserDefaults 键和历史目录，因此历史、收藏、分类或快捷键设置继续沿用。安装包不会自动删除旧名称的 `/Applications/龙虾剪贴板.app`；升级时应先退出旧版，确认新版运行正常后再将旧应用移至废纸篓，避免同时运行两个副本。不要删除历史目录。
 
@@ -24,7 +24,7 @@
 ./scripts/build.sh
 ```
 
-构建不自动启动；加 `--open` 可构建后打开。产物为 `build/Paste Pro.app` 和 `build/Paste Pro-0.3.14-Apple芯片.pkg`。应用名、可执行文件名和版本从 `Resources/Info.plist` 读取，包含空格的路径会正确引用。构建脚本会从 `Resources/AppIcon.png` 生成多尺寸 `.icns` 图标并放入应用包，不会删除旧名称的构建产物；同名产物会先保留到 `build/.previous.*`。
+构建不自动启动；加 `--open` 可构建后打开。产物为 `build/Paste Pro.app` 和 `build/Paste Pro-0.3.15-Apple芯片.pkg`。应用名、可执行文件名和版本从 `Resources/Info.plist` 读取，包含空格的路径会正确引用。构建脚本会从 `Resources/AppIcon.png` 生成多尺寸 `.icns` 图标并放入应用包，不会删除旧名称的构建产物；同名产物会先保留到 `build/.previous.*`。
 
 卡片显示真实剪贴板内容和来源应用图标。文本、图片或文件内容相同时只保留一张卡片；再次复制会把原记录刷新到第 1 位，并合并保留收藏、分类和自定义名称。每次唤出面板都回到“剪贴板”最左侧，选中最新的可粘贴内容，不保留上次浏览的滚动位置。双击旧卡片完成粘贴后，该记录会刷新为“现在”并移到第 1 位，不会生成重复记录。来源图标以 36 × 36 点等比居中显示在 56 × 52 点区域，四周保留空隙；不改变卡片尺寸或图片预览。图片底部显示实际像素尺寸；单击选择，双击会复制内容、收起面板，并直接粘贴到唤出 Paste Pro 前的当前应用。右键“复制”仍只复制到系统剪贴板，右键还提供重命名、固定、收藏和删除。
 
@@ -52,7 +52,7 @@
 
 全局唤出改为系统热键注册，不依赖辅助功能或输入监控权限。保存新键前检查系统注册结果；若被 Paste 等软件占用，会显示冲突提示且不会覆盖原设置。底部面板不会拦截外部鼠标点击。
 
-双击直接粘贴需要 macOS 辅助功能权限。首次使用时 Paste Pro 会主动请求权限；在系统提示中打开设置后，启用 Paste Pro。如果列表仍未出现，点击辅助功能列表下方的 `＋`，手动选择 `/Applications/Paste Pro.app`。
+双击直接粘贴需要 macOS 辅助功能权限。首次使用时 Paste Pro 只请求一次，不会在每次操作时重复叠加系统弹窗和应用提示。0.3.15 是从旧临时签名切换到固定 Apple 签名的过渡版本，安装后需要最后授权一次并重新打开 Paste Pro；此后使用同一签名身份的更新会继承该授权。
 
 ## 验证与当前边界
 
@@ -82,7 +82,7 @@ PASTE_PRO_SIGN_IDENTITY="Apple Development: Your Name (TEAMID)" \
 ./scripts/build.sh
 ```
 
-向 GitHub 发布的正式安装包应改用 `Developer ID Application` 签名，并可以另外设置 `PASTE_PRO_INSTALLER_IDENTITY="Developer ID Installer: ..."`。构建脚本会从描述文件提取实际 entitlements，校验 Bundle ID、`CloudDocuments` 和 iCloud 容器，并将描述文件嵌入应用。未提供描述文件时只生成本机临时签名包，iCloud 不会启用。
+向 GitHub 公开分发的正式安装包仍应改用 `Developer ID Application` 签名、公证，并可以另外设置 `PASTE_PRO_INSTALLER_IDENTITY="Developer ID Installer: ..."`。构建脚本会优先选择 Developer ID，否则使用本机固定的 Apple Development 身份；找不到稳定身份时会停止构建，只有明确设置 `PASTE_PRO_ALLOW_ADHOC=1` 才允许生成会导致授权失效的临时签名包。提供 iCloud 描述文件时，脚本会提取实际 entitlements，校验 Bundle ID、`CloudDocuments` 和 iCloud 容器，并将描述文件嵌入应用；未提供描述文件时 iCloud 不会启用。
 
 ```zsh
 zsh ./scripts/test-icloud-documents.sh

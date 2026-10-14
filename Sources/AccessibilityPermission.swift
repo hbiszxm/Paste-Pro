@@ -1,17 +1,27 @@
 import AppKit
 import ApplicationServices
 
+enum AccessibilityRequestResult {
+    case trusted
+    case prompted
+    case alreadyPrompted
+}
+
+@MainActor
 enum AccessibilityPermission {
     static let settingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
+    private static var promptedThisLaunch = false
 
     static var isTrusted: Bool { AXIsProcessTrusted() }
 
-    /// Asking with the prompt option also registers Paste Pro as a candidate in
-    /// the Accessibility list. The user must still enable it themselves.
-    @discardableResult
-    static func request() -> Bool {
+    /// Register the current signed build once. Repeating this call on every
+    /// paste stacks a system prompt underneath Paste Pro's own explanation.
+    static func requestOnce() -> AccessibilityRequestResult {
+        if isTrusted { return .trusted }
+        guard !promptedThisLaunch else { return .alreadyPrompted }
+        promptedThisLaunch = true
         let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        return AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
+        return AXIsProcessTrustedWithOptions([key: true] as CFDictionary) ? .trusted : .prompted
     }
 
     static func openSettings() {
