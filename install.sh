@@ -24,10 +24,13 @@ install_paste_pro() {
   trap 'if [[ -d "$paste_pro_work_dir" && "$paste_pro_work_dir" == */paste-pro-install.* ]]; then /bin/rm -rf -- "$paste_pro_work_dir"; fi' EXIT
 
   local version=0.3.15
+  echo "正在从 GitHub 下载 Paste Pro $version 源码…"
   git -c advice.detachedHead=false clone --quiet --depth 1 --branch "v$version" \
     https://github.com/hbiszxm/Paste-Pro.git "$paste_pro_work_dir"
+  echo "正在为这台 Mac 构建安装包…"
   PASTE_PRO_SIGN_IDENTITY=- PASTE_PRO_ALLOW_ADHOC=1 zsh "$paste_pro_work_dir/scripts/build.sh"
 
+  echo "正在安装 Paste Pro。系统可能会要求输入管理员密码。"
   sudo /usr/sbin/installer -pkg "$paste_pro_work_dir/build/Paste Pro-$version-Apple芯片.pkg" -target /
   open "/Applications/Paste Pro.app"
 }
