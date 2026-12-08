@@ -8,11 +8,15 @@
 
 ## 下载与安装
 
-在仓库的 [Releases](https://github.com/hbiszxm/Paste-Pro/releases) 页面下载已发布的 `.pkg` 安装包。当前 0.3.15 本地安装包的目标位置是 `/Applications/Paste Pro.app`。
+在 Apple 芯片 Mac（macOS 14 或更新版本）的终端粘贴这条命令：
 
-最新安装包见 [Paste Pro 0.3.15](https://github.com/hbiszxm/Paste-Pro/releases/tag/v0.3.15)。
+```zsh
+curl -fsSL https://raw.githubusercontent.com/hbiszxm/Paste-Pro/main/install.sh | zsh
+```
 
-应用使用固定的 Apple Development 身份签名，避免每次更新都改变辅助功能授权身份。安装包尚未使用 Developer ID Installer 签名或经过 Apple 公证，macOS 仍可能要求手动确认开发者；不要关闭系统的整体安全保护。
+脚本会拉取源码，在本机打包、安装到 `/Applications/Paste Pro.app` 并打开。安装时可能需要输入管理员密码。首次使用如提示安装 Apple 命令行工具，等安装完成后再运行同一条命令。
+
+[Releases 上的旧版 0.3.15 安装包](https://github.com/hbiszxm/Paste-Pro/releases/tag/v0.3.15) 使用的签名证书已被吊销，macOS 可能在安装后阻止启动。请使用上面的一键安装命令。
 
 更名保留原 Bundle ID `cn.zxm.lobsterclipboard`、UserDefaults 键和历史目录，因此历史、收藏、分类或快捷键设置继续沿用。安装包不会自动删除旧名称的 `/Applications/龙虾剪贴板.app`；升级时应先退出旧版，确认新版运行正常后再将旧应用移至废纸篓，避免同时运行两个副本。不要删除历史目录。
 
